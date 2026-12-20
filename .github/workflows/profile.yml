@@ -1,0 +1,36 @@
+# 每天刷新公开动态和贡献动画，只提交有变化的主页文件。
+name: Update public profile
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 0 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: public-profile
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'l0x0hhh/l0x0hhh' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 刷新公开项目与贡献动画
+        run: |
+          test -f README.md
+          python3 scripts/activity.py
+          python3 scripts/trace.py
+      - name: 保存有变化的主页文件
+        run: |
+          git add -- README.md activity.json assets/trace.svg
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Refresh public project activity"
+            git push
+          fi
