@@ -1,0 +1,40 @@
+<!-- 取自晚鲸公开的兴趣与工具，图标和名称按浅色、深色背景配色。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 487 40" width="487" height="40" role="img" aria-labelledby="title">
+  <title id="title">C、Python、React、Astro 和 Git</title>
+  <style>
+    :root{--text:#37445b;--blue:#446ab1;--sea:#187eac;--purple:#5d5189;--red:#d6654e;--paper:white}
+    @media(prefers-color-scheme:dark){:root{--text:#cdd7e8;--blue:#8bb6fa;--sea:#7acfee;--purple:#c1b5f2;--red:#ee907d;--paper:#0d1117}}
+    text{fill:var(--text);font:500 17px 'Segoe UI',Arial,sans-serif}
+    .round{stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <g transform="translate(1 5)">
+    <path d="M14 1 27 8v14l-13 7-13-7V8Z" fill="var(--blue)"/>
+    <path d="M19 10a7.2 7.2 0 1 0 0 10" fill="none" stroke="var(--paper)" stroke-width="3.5"/>
+    <text x="37" y="21">C</text>
+  </g>
+  <g transform="translate(81 5)">
+    <path id="half" d="M15 1C9 1 8 2.5 8 6v2h8v1.6H5C-1 9.6-1 23 5.5 23H7v-4c0-3 2-5 5-5h6c2.7 0 4-1.8 4-4V6c0-3.6-1-5-7-5Zm-3.4 3a1.45 1.45 0 1 1 0 2.9 1.45 1.45 0 1 1 0-2.9Z" fill-rule="evenodd" fill="var(--blue)"/>
+    <path d="M15 1C9 1 8 2.5 8 6v2h8v1.6H5C-1 9.6-1 23 5.5 23H7v-4c0-3 2-5 5-5h6c2.7 0 4-1.8 4-4V6c0-3.6-1-5-7-5Zm-3.4 3a1.45 1.45 0 1 1 0 2.9 1.45 1.45 0 1 1 0-2.9Z" transform="rotate(180 15 15)" fill-rule="evenodd" fill="#e9b64d"/>
+    <text x="38" y="21">Python</text>
+  </g>
+  <g transform="translate(205 5)">
+    <g stroke="var(--sea)" stroke-width="1.7" fill="none">
+      <ellipse cx="15" cy="15" rx="15" ry="5.8"/>
+      <ellipse cx="15" cy="15" rx="15" ry="5.8" transform="rotate(60 15 15)"/>
+      <ellipse cx="15" cy="15" rx="15" ry="5.8" transform="rotate(-60 15 15)"/>
+    </g>
+    <circle cx="15" cy="15" r="2.85" fill="var(--sea)"/>
+    <text x="39" y="21">React</text>
+  </g>
+  <g transform="translate(318 5)">
+    <path d="M2 22 10 2q1-2 3-2h4q2 0 3 2l8 20-7-3-6-14-6 14z" fill="var(--purple)"/>
+    <path d="M10 20q5 3 10 0c-.4 6-5 5-5 10-1-4-6-4-5-10Z" fill="#e38f69"/>
+    <text x="37" y="21">Astro</text>
+  </g>
+  <g transform="translate(421 5)">
+    <rect width="21.4" height="21.4" x="4.3" y="4.3" transform="rotate(45 15 15)" rx="2.2" fill="var(--red)"/>
+    <path d="m10 5 11 11m-6-6v11" class="round" fill="none" stroke="var(--paper)" stroke-width="2.1"/>
+    <g fill="var(--paper)"><circle cx="15" cy="10" r="2.5"/><circle cx="21" cy="16" r="2.5"/><circle cx="15" cy="21" r="2.5"/></g>
+    <text x="37" y="21">Git</text>
+  </g>
+</svg>

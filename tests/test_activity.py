@@ -1,0 +1,63 @@
+# 用本地日历模拟跨年、缺格和意外清零，避免异常数据覆盖公开贡献图。
+from datetime import date, timedelta
+import unittest
+from unittest.mock import patch
+
+from scripts import activity
+
+
+class CalendarTests(unittest.TestCase):
+    def setUp(self):
+        self.today = date(2026, 12, 31)
+        self.start = date(2025, 12, 28)
+        self.days = {self.start + timedelta(days=i): 0 for i in range(369)}
+        self.previous = {"start": "2026-07-05", "end": "2026-12-30",
+                         "weeks": [[1] + [0]*6 for _ in range(26)]}
+        clock = patch.object(activity, "datetime")
+        clock.start().now.return_value.date.return_value = self.today
+        self.addCleanup(clock.stop)
+
+    def test_public_calendar_includes_partial_week(self):
+        self.days[self.today] = 4
+        with patch.object(activity, "public_days", return_value=self.days) as fetch:
+            output = activity.calendar(self.previous)
+            fetch.assert_called_once_with()
+        self.assertEqual(output["start"], "2025-12-28")
+        self.assertEqual(len(output["weeks"]), 53)
+        self.assertEqual(output["weeks"][-1], [0, 0, 0, 0, 4, None, None])
+
+    def test_empty_response_retries_by_year(self):
+        first = {d: 1 for d in self.days if d.year == 2025}
+        last = {d: 2 for d in self.days if d.year == 2026}
+        with patch.object(activity, "public_days", side_effect=[self.days, first, last]):
+            output = activity.calendar(self.previous)
+        self.assertEqual(output["weeks"][0], [1, 1, 1, 1, 2, 2, 2])
+
+    def test_reject_lost_activity_missing_and_stale_dates(self):
+        for missing in (None, self.start, self.today - timedelta(days=32)):
+            days = self.days.copy()
+            if missing:
+                del days[missing]
+                days[self.today] = 3
+            with self.subTest(missing=missing), patch.object(activity, "public_days", return_value=days):
+                with self.assertRaises(ValueError):
+                    activity.calendar(self.previous)
+        with patch.object(activity, "public_days", return_value={self.start: 4}):
+            with self.assertRaises(ValueError):
+                activity.calendar(self.previous)
+
+    def test_real_inactivity_can_age_out(self):
+        old = {"start": "2024-12-29", "end": "2025-12-28", "weeks": [[1]*7]}
+        with patch.object(activity, "public_days", return_value=self.days):
+            self.assertEqual(activity.calendar(old)["weeks"][0], [0]*7)
+
+    def test_one_year_cannot_mask_another_missing_year(self):
+        self.days[self.start] = 1
+        with patch.object(activity, "public_days", return_value=self.days) as fetch:
+            with self.assertRaisesRegex(ValueError, "归零"):
+                activity.calendar(self.previous)
+            self.assertEqual(fetch.call_count, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,4 +1,4 @@
-# 只读取公开贡献格和三个作品的默认分支，数据完整后再刷新主页。
+# 用 GitHub 公开日历刷新 53 周的贪吃蛇，异常空图不能覆盖已有快照。
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
@@ -57,19 +57,49 @@ class Calendar(HTMLParser):
             self.days[day] = level
 
 
-def calendar():
+def public_days(query=""):
     parser = Calendar()
-    parser.feed(get(f"https://github.com/users/{USER}/contributions"))
+    parser.feed(get(f"https://github.com/users/{USER}/contributions{query}"))
     parser.close()
-    end = max(parser.days)
-    if abs((datetime.now(timezone.utc).date() - end).days) > 1:
-        raise ValueError("贡献日历时间异常")
-    start = end - timedelta(days=25 * 7 + (end.weekday() + 1) % 7)
-    weeks = []
-    for week in range(26):
-        days = [start + timedelta(days=7 * week + i) for i in range(7)]
-        # 已过日期缺格时拒绝覆盖，未来日期才允许留空。
-        weeks.append([parser.days[d] if d <= end else None for d in days])
+    return parser.days
+
+
+def calendar(previous=None):
+    today = datetime.now(timezone.utc).date()
+    days = public_days()
+    end = max(days, default=today)
+    if abs((today - end).days) > 1 or (previous and end.isoformat() < previous["end"]):
+        raise ValueError("贡献日历时间异常或早于现有快照")
+    start = end - timedelta(weeks=52, days=(end.weekday() + 1) % 7)
+    dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+
+    # 只检查新旧日历的重叠日期，允许最早一周的贡献自然移出窗口。
+    active_years = set()
+    if previous:
+        old_start = date.fromisoformat(previous["start"])
+        for x, week in enumerate(previous["weeks"]):
+            for y, level in enumerate(week):
+                day = old_start + timedelta(weeks=x, days=y)
+                if level and start <= day <= end:
+                    active_years.add(day.year)
+
+    def lost_year(calendar_days):
+        return active_years - {d.year for d in dates if calendar_days.get(d)}
+
+    # 默认页面偶尔只返回空格。按自然年重新请求，避免跨年查询被截断。
+    if not all(d in days for d in dates) or not any(days[d] for d in dates) or lost_year(days):
+        days = {}
+        for year in range(start.year, end.year + 1):
+            until = min(date(year, 12, 31), end)
+            part = public_days(f"?from={year}-01-01&to={until}")
+            days.update((d, value) for d, value in part.items() if d.year == year)
+    if not all(d in days for d in dates):
+        raise ValueError("贡献日历缺少日期，保留现有快照")
+    if lost_year(days):
+        raise ValueError("贡献记录异常归零，保留现有快照")
+    levels = [days[d] for d in dates]
+    levels.extend([None] * (53 * 7 - len(levels)))
+    weeks = [levels[i:i + 7] for i in range(0, len(levels), 7)]
     return {"start": start.isoformat(), "end": end.isoformat(), "weeks": weeks}
 
 
@@ -104,23 +134,24 @@ def latest(repo, name):
     }
 
 
+# 日期和项目名占一行，更新链接另起一行，避免长项目名挤压窄屏文字。
 def update_readme(text, commits):
     if text.count(BEGIN) != 1 or text.count(END) != 1 or text.index(BEGIN) > text.index(END):
         raise ValueError("README 动态标记缺失、重复或顺序不对")
     rows = []
     for item in commits:
         d = date.fromisoformat(item["date"])
-        rows.append(f"- {d.month}月{d.day}日 · **{item['name']}** · [{item['title']}]({item['url']})")
-    return text.split(BEGIN)[0] + BEGIN + "\n\n" + "\n".join(rows) + "\n\n" + END + text.split(END)[1]
+        rows.append(f"{d.month}月{d.day}日 · **{item['name']}**<br>\n"
+                    f"[{item['title']}]({item['url']})")
+    return text.split(BEGIN)[0] + BEGIN + "\n\n" + "\n\n".join(rows) + "\n\n" + END + text.split(END)[1]
 
 
 def main():
-    snapshot = {"user": USER, **calendar()}
+    data_path, readme = ROOT / "activity.json", ROOT / "README.md"
+    previous = json.loads(data_path.read_text("utf-8")) if data_path.exists() else None
+    snapshot = {"user": USER, **calendar(previous)}
     latest_by_project = [latest(repo, name) for repo, name in PROJECTS.items()]
     snapshot["commits"] = [row for _, row in sorted(latest_by_project, key=lambda x: x[0], reverse=True)]
-    data_path, readme = ROOT / "activity.json", ROOT / "README.md"
-    if data_path.exists() and snapshot["end"] < json.loads(data_path.read_text("utf-8"))["end"]:
-        raise ValueError("上游日历早于现有快照")
     files = {data_path: json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n"}
     if readme.exists():
         files[readme] = update_readme(readme.read_text("utf-8"), snapshot["commits"])
