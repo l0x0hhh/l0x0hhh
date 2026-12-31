@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 刷新公开项目与贡献动画
+        # 仅刷新步骤可用，避免共享出口的匿名 API 限流。
+        env:
+          PROFILE_API_TOKEN: ${{ github.token }}
         run: |
           test -f README.md
           python3 scripts/activity.py

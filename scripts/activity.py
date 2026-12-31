@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -17,6 +18,11 @@ PROJECTS = {
     "image-studio": "MUSE",
     "web-design-director": "Web Design Director",
 }
+# 只给这三个公开项目的提交查询附带临时凭据，贡献日历保持匿名。
+COMMIT_URLS = {
+    repo: f"https://api.github.com/repos/{USER}/{repo}/commits?per_page=1"
+    for repo in PROJECTS
+}
 BEIJING = timezone(timedelta(hours=8))
 BEGIN, END = "<!-- activity:start -->", "<!-- activity:end -->"
 
@@ -30,6 +36,9 @@ SUMMARIES = {
 
 def get(url):
     req = Request(url, headers={"User-Agent": "Meet-profile-public-data"})
+    token = os.environ.get("PROFILE_API_TOKEN")
+    if token and url in COMMIT_URLS.values():
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     for attempt in range(3):
         try:
             with urlopen(req, timeout=20) as response:
@@ -122,7 +131,7 @@ def summary(sha, message):
 
 
 def latest(repo, name):
-    result = json.loads(get(f"https://api.github.com/repos/{USER}/{repo}/commits?per_page=1"))[0]
+    result = json.loads(get(COMMIT_URLS[repo]))[0]
     sha, commit = result["sha"], result["commit"]
     url = f"https://github.com/{USER}/{repo}/commit/{sha}"
     if not re.fullmatch("[a-f0-9]{40}", sha) or result["html_url"] != url:

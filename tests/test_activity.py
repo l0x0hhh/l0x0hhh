@@ -6,6 +6,32 @@ from unittest.mock import patch
 from scripts import activity
 
 
+# 验证临时授权仅用于三个指定项目，不进入贡献日历或重定向请求。
+class RequestTests(unittest.TestCase):
+    def request_for(self, url):
+        with patch.object(activity, "urlopen") as opened:
+            response = opened.return_value.__enter__.return_value
+            response.url = url
+            response.read.return_value = b"[]"
+            activity.get(url)
+            return opened.call_args.args[0]
+
+    @patch.dict(activity.os.environ, {"PROFILE_API_TOKEN": "test-only"})
+    def test_only_project_queries_are_authenticated(self):
+        for url in activity.COMMIT_URLS.values():
+            request = self.request_for(url)
+            self.assertTrue(request.has_header("Authorization"))
+            self.assertNotIn("Authorization", request.headers)
+        for url in (f"https://github.com/users/{activity.USER}/contributions",
+                    "https://api.github.com/rate_limit"):
+            self.assertFalse(self.request_for(url).has_header("Authorization"))
+
+    @patch.dict(activity.os.environ, {"PROFILE_API_TOKEN": ""})
+    def test_local_refresh_uses_public_api(self):
+        url = next(iter(activity.COMMIT_URLS.values()))
+        self.assertFalse(self.request_for(url).has_header("Authorization"))
+
+
 class CalendarTests(unittest.TestCase):
     def setUp(self):
         self.today = date(2026, 12, 31)
