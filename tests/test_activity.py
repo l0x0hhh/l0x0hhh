@@ -1,13 +1,44 @@
 # 用本地日历模拟跨年、缺格和意外清零，避免异常数据覆盖公开贡献图。
 from datetime import date, timedelta
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 from scripts import activity
 
 
 # 验证临时授权仅用于三个指定项目，不进入贡献日历或重定向请求。
 class RequestTests(unittest.TestCase):
+    # 用模拟响应覆盖限流后的恢复和不可重试的错误，不访问真实 API。
+    @patch.object(activity, "time", return_value=100)
+    def test_wait_for_server_before_retry(self, _clock):
+        url = next(iter(activity.COMMIT_URLS.values()))
+        for code, headers, delay in [
+            (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "145"}, 46),
+            (429, {"Retry-After": "17"}, 17),
+            (429, {}, 60),
+            (504, {}, 1),
+        ]:
+            response = MagicMock()
+            response.__enter__.return_value.url = url
+            response.__enter__.return_value.read.return_value = b"[]"
+            error = HTTPError(url, code, "error", headers, None)
+            with self.subTest(code=code), patch.object(activity, "sleep") as sleep, \
+                    patch.object(activity, "urlopen", side_effect=[error, response]):
+                self.assertEqual(activity.get(url), "[]")
+                sleep.assert_called_once_with(delay)
+
+    def test_stop_on_denial_or_excessive_wait(self):
+        url = next(iter(activity.COMMIT_URLS.values()))
+        for code, headers in [(403, {}), (429, {"Retry-After": "900"})]:
+            error = HTTPError(url, code, "error", headers, None)
+            with patch.object(activity, "urlopen", side_effect=error) as opened, \
+                    patch.object(activity, "sleep") as sleep:
+                with self.assertRaises(HTTPError):
+                    activity.get(url)
+                sleep.assert_not_called()
+                self.assertEqual(opened.call_count, 1)
+
     def request_for(self, url):
         with patch.object(activity, "urlopen") as opened:
             response = opened.return_value.__enter__.return_value

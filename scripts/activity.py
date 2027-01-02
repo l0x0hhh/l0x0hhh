@@ -6,12 +6,14 @@ import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
-from time import sleep
-from urllib.error import URLError
+from time import monotonic, sleep, time
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# 5 分钟任务中仅前 4 分钟允许安排网络重试。
+RETRY_DEADLINE = monotonic() + 240
 USER = "l0x0hhh"
 PROJECTS = {
     "zhijian-mobile-security": "智鉴",
@@ -34,6 +36,23 @@ SUMMARIES = {
 }
 
 
+# 限流时尊重服务端的等待时间，普通权限错误不重试。
+def retry_delay(error, attempt):
+    headers = error.headers or {}
+    retry = headers.get("Retry-After", "")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    if error.code == 429 or (error.code == 403 and (retry or exhausted or "rate limit" in str(error.reason).lower())):
+        if retry.isdecimal():
+            return max(1, int(retry))
+        reset = headers.get("X-RateLimit-Reset", "")
+        if exhausted and reset.isdecimal():
+            return max(1, int(reset) - int(time()) + 1)
+        return 60 * 2 ** attempt
+    if error.code in (408, 500, 502, 503, 504):
+        return 2 ** attempt
+    return None
+
+
 def get(url):
     req = Request(url, headers={"User-Agent": "Meet-profile-public-data"})
     token = os.environ.get("PROFILE_API_TOKEN")
@@ -45,10 +64,17 @@ def get(url):
                 if response.url != url:
                     raise ValueError("公开地址发生变化，请检查仓库名称")
                 return response.read().decode("utf-8")
-        except (URLError, TimeoutError):
-            if attempt == 2:
+        except HTTPError as error:
+            delay = retry_delay(error, attempt)
+            error.close()
+            if attempt == 2 or delay is None or monotonic() + delay > RETRY_DEADLINE:
                 raise
-            sleep(2 ** attempt)
+            print(f"HTTP {error.code}，{delay} 秒后重试", flush=True)
+        except (URLError, TimeoutError):
+            delay = 2 ** attempt
+            if attempt == 2 or monotonic() + delay > RETRY_DEADLINE:
+                raise
+        sleep(delay)
 
 
 class Calendar(HTMLParser):
